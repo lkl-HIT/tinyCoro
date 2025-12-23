@@ -43,7 +43,7 @@ struct global_info
 #endif
 };
 
-inline thread_local local_info linfo;
+inline thread_local local_info linfo;//线程全局变量
 inline global_info             ginfo;
 
 // init global info

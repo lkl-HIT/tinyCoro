@@ -11,21 +11,21 @@ auto condition_variable::cv_awaiter::await_suspend(std::coroutine_handle<> handl
 
 auto condition_variable::cv_awaiter::await_resume() noexcept -> void
 {
-    m_ctx.unregister_wait(m_suspend_state);
+    m_ctx.unregister_wait(m_suspend_state);//可能会多次或不阻塞，因此引入状态量来控制引用计数
 }
 
 auto condition_variable::cv_awaiter::register_lock() noexcept -> bool
 {
     if (m_cond && m_cond())
     {
-        return false;
+        return false;//谓词判断成功，直接返回，不需要解锁
     }
 
-    m_ctx.register_wait(!m_suspend_state);
+    m_ctx.register_wait(!m_suspend_state);//可能会多次阻塞，因此引入状态量来控制引用计数
     m_suspend_state = true;
 
-    register_cv();
-    m_mtx.unlock();
+    register_cv();//由条件变量掌管awaiter
+    m_mtx.unlock();//解锁并陷入阻塞
     return true;
 }
 
@@ -33,7 +33,7 @@ auto condition_variable::cv_awaiter::register_cv() noexcept -> void
 {
     m_next = nullptr;
 
-    m_cv.m_lock.lock();
+    m_cv.m_lock.lock();//使用自旋锁维护无锁队列？-在临界区比较短，线程/协程切换开销更大，无锁又太复杂的时候用自旋锁比较好
     if (m_cv.m_tail == nullptr)
     {
         m_cv.m_head = m_cv.m_tail = this;
@@ -48,15 +48,15 @@ auto condition_variable::cv_awaiter::register_cv() noexcept -> void
 
 auto condition_variable::cv_awaiter::wake_up() noexcept -> void
 {
-    if (!mutex_awaiter::register_lock())
+    if (!mutex_awaiter::register_lock())//尝试拿锁
     {
-        resume();
+        resume();//尝试恢复
     }
 }
 
 auto condition_variable::cv_awaiter::resume() noexcept -> void
 {
-    if (m_cond && !m_cond())
+    if (m_cond && !m_cond())//谓词条件不满足
     {
         m_ctx.register_wait(!m_suspend_state);
         m_suspend_state = true;
@@ -65,7 +65,7 @@ auto condition_variable::cv_awaiter::resume() noexcept -> void
         m_mtx.unlock();
         return;
     }
-    mutex_awaiter::resume();
+    mutex_awaiter::resume();//满足则调用底层恢复协程
 }
 
 condition_variable::~condition_variable() noexcept
@@ -116,7 +116,7 @@ auto condition_variable::notify_all() noexcept -> void
     m_lock.lock();
     auto cur_head = m_head;
     m_head = m_tail = nullptr;
-    m_lock.unlock();
+    m_lock.unlock();//缩小临界区
 
     while (cur_head != nullptr)
     {

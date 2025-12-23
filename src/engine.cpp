@@ -47,7 +47,7 @@ auto engine::submit_task(coroutine_handle<> handle) noexcept -> void
     {
         wake_up();
     }
-    else if (is_in_working_state())
+    else if (is_in_working_state())//处理队列已满的情况，队列已满又不能阻塞-当前栈帧直接执行-容易爆栈-设置递归深度
     {
         // A forced push will cause thread blocked forever,
         // so exec this task directly

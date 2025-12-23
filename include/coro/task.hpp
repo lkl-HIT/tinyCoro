@@ -53,7 +53,7 @@ struct promise_base
 
     [[CORO_TEST_USED(lab1)]] constexpr auto final_suspend() noexcept { return final_awaitable{}; }
 
-    auto continuation(std::coroutine_handle<> continuation) noexcept -> void { m_continuation = continuation; }
+    auto continuation(std::coroutine_handle<> continuation) noexcept -> void { m_continuation = continuation; }//std::coroutine_handle<> 特化版本，相当于void*
 
     inline auto set_state(coro_state state) -> void { m_state = state; }
 

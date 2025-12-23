@@ -21,9 +21,9 @@
 namespace coro
 {
 
-class context;
+class context;//前向声明
 
-using detail::awaiter_ptr;
+using detail::awaiter_ptr;//void*
 
 class mutex
 {
@@ -76,10 +76,10 @@ private:
     friend mutex_awaiter;
 
     // make locked_no_waiting = 0 make state change easier
-    inline static awaiter_ptr nolocked          = reinterpret_cast<awaiter_ptr>(1);
+    inline static awaiter_ptr nolocked          = reinterpret_cast<awaiter_ptr>(1);//奇数地址，不可能是有效地址
     inline static awaiter_ptr locked_no_waiting = 0; // nullptr
-    std::atomic<awaiter_ptr>  m_state;
-    awaiter_ptr               m_resume_list_head;
+    std::atomic<awaiter_ptr>  m_state;//awaiter_ptr-无锁栈头指针实现无锁栈，可以指示多个状态，充当状态-状态+队列合二为一避免唤醒丢失，原子栈简单
+    awaiter_ptr               m_resume_list_head;//awaiter_ptr-实现等待恢复链表-队列，unlock是可以不参加cas竞争的，本地维护等待队列，且只有一个线程来操作
 };
 
 }; // namespace coro

@@ -23,7 +23,7 @@ using ursptr     = io_uring_sqe*;
 using urcptr     = io_uring_cqe*;
 using urchandler = std::function<void(urcptr)>;
 
-using uring_fds_item = ::coro::detail::marked_buffer<int, config::kFixFdArraySize>::item;
+using uring_fds_item = ::coro::detail::marked_buffer<int, config::kFixFdArraySize>::item;//资源池
 
 inline constexpr uring_fds_item invalid_fd_item = uring_fds_item{.idx = -1, .ptr = nullptr};
 
@@ -67,12 +67,12 @@ public:
             std::exit(1);
         }
 
-        if constexpr (config::kEnableFixfd)
+        if constexpr (config::kEnableFixfd)//这里未开启，会直接跳过
         {
             m_fds.init();
 
             // prepare nullfd
-            m_null_fds = std::vector<int>{};
+            m_null_fds = std::vector<int>{};//资源池
             for (int i = 0; i < config::kFixFdArraySize; i++)
             {
                 auto fd = ::coro::utils::get_null_fd();
@@ -190,7 +190,7 @@ public:
         urcptr   cqe;
         unsigned head;
         unsigned i = 0;
-        io_uring_for_each_cqe(&m_uring, head, cqe)
+        io_uring_for_each_cqe(&m_uring, head, cqe)//遍历当前完成但未处理的cqe
         {
             f(cqe);
             i++;
@@ -217,7 +217,7 @@ public:
      * @param num
      * @return int CORO_INLINE
      */
-    inline auto peek_batch_cqe(urcptr* cqes, unsigned int num) noexcept -> int CORO_INLINE
+    inline auto peek_batch_cqe(urcptr* cqes, unsigned int num) noexcept -> int CORO_INLINE //强制内联
     {
         return io_uring_peek_batch_cqe(&m_uring, cqes, num);
     }

@@ -65,11 +65,11 @@ auto context::run(stop_token token) noexcept -> void
         //         continue;
         //     }
         // }
-        if (empty_wait_task())
+        if (empty_wait_task())//没有IO事件，也没有因为同步组件阻塞的协程任务
         {
-            if (!m_engine.ready())
+            if (!m_engine.ready())//也没有要做的任务了
             {
-                m_stop_cb();
+                m_stop_cb();//工作线程停止回调
             }
             else
             {
@@ -77,7 +77,7 @@ auto context::run(stop_token token) noexcept -> void
             }
         }
 
-        poll_work();
+        poll_work();//处理IO任务，会阻塞等待（休息）
         // if (token.stop_requested() && empty_wait_task() && !m_engine.ready())
         // {
         //     break;
@@ -87,7 +87,7 @@ auto context::run(stop_token token) noexcept -> void
 
 auto context::process_work() noexcept -> void
 {
-    // Why don't use below codes?
+    // Why don't use below codes?--快照式，防止IO事件饿死
     // while (m_engine.ready())
     // {
     //     m_engine.exec_one_task();
