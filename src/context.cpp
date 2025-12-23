@@ -8,6 +8,14 @@ context::context() noexcept
     m_id = ginfo.context_id.fetch_add(1, std::memory_order_relaxed);
 }
 
+context::~context() noexcept
+{
+    if(m_job)
+        m_job->request_stop();
+    
+        m_engine.wake_up();
+}
+
 auto context::start() noexcept -> void
 {
     m_job = make_unique<jthread>(

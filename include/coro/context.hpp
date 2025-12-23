@@ -40,7 +40,7 @@ class context
 
 public:
     context() noexcept;
-    ~context() noexcept                = default;
+    ~context() noexcept;
     context(const context&)            = delete;
     context(context&&)                 = delete;
     context& operator=(const context&) = delete;
