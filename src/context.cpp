@@ -13,7 +13,7 @@ context::~context() noexcept
     if(m_job)
         m_job->request_stop();
     
-        m_engine.wake_up();
+    m_engine.wake_up();
 }
 
 auto context::start() noexcept -> void
