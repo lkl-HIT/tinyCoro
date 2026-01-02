@@ -134,9 +134,9 @@ public:
      * @brief tell engine there has one io to be submitted, engine will record this
      *
      */
-    [[CORO_TEST_USED(lab2a)]] inline auto add_io_submit() noexcept -> void
+    [[CORO_TEST_USED(lab2a)]] inline auto add_io_submit(size_t count = 1) noexcept -> void
     {
-        m_num_io_wait_submit += 1;
+        m_num_io_wait_submit += count;
 
         // WARNING: don't need to wake_up
         // if don't wake up, the poll_submit may alaways blocked in

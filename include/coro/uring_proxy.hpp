@@ -284,6 +284,8 @@ public:
         }
     }
 
+    auto native_handle() noexcept ->io_uring* { return &m_uring; }
+
 private:
     int             m_efd{0};
     io_uring_params m_para;

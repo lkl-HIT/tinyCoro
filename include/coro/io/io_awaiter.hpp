@@ -57,7 +57,14 @@ class tcp_read_awaiter : public detail::base_io_awaiter
 public:
     tcp_read_awaiter(int sockfd, char* buf, size_t len, int io_flag = 0, int sqe_flag = 0) noexcept;
 
+    tcp_read_awaiter(int sockfd, char* buf, size_t len, 
+                    std::chrono::nanoseconds timeout,
+                    int io_flag = 0, int sqe_flag = 0) noexcept; //超时参数版本
+
     static auto callback(io_info* data, int res) noexcept -> void;
+
+private:
+    __kernel_timespec m_ts; // 用于存储超时时间结构
 };
 
 class tcp_write_awaiter : public detail::base_io_awaiter
@@ -65,7 +72,14 @@ class tcp_write_awaiter : public detail::base_io_awaiter
 public:
     tcp_write_awaiter(int sockfd, char* buf, size_t len, int io_flag = 0, int sqe_flag = 0) noexcept;
 
+    tcp_write_awaiter(int sockfd, char* buf, size_t len, 
+                    std::chrono::nanoseconds timeout,
+                    int io_flag = 0, int sqe_flag = 0) noexcept; //超时参数版本
+
     static auto callback(io_info* data, int res) noexcept -> void;
+    
+private:
+    __kernel_timespec m_ts; // 用于存储超时时间结构
 };
 
 class tcp_close_awaiter : public detail::base_io_awaiter

@@ -11,6 +11,9 @@ tcp_server::tcp_server(const char* addr, int port) noexcept
     m_listenfd = socket(AF_INET, SOCK_STREAM, 0);
     assert(m_listenfd != -1);
 
+    int opt = 1;
+    setsockopt(m_listenfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
     coro::utils::set_fd_noblock(m_listenfd);
 
     memset(&m_servaddr, 0, sizeof(m_servaddr));

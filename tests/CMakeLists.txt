@@ -2,14 +2,14 @@ include(GoogleTest)
 
 file(GLOB_RECURSE TINYCORO_TEST_SOURCES "${PROJECT_SOURCE_DIR}/tests/*test.cpp")
 
-add_custom_target(build-tests COMMAND ${CMAKE_CTEST_COMMAND} --show-only)
+add_custom_target(build-tests COMMAND ${CMAKE_CTEST_COMMAND} --show-only)#创建总控目标
 add_custom_target(check-tests COMMAND ${CMAKE_CTEST_COMMAND} --verbose)
 
 foreach (tinycoro_test_source ${TINYCORO_TEST_SOURCES})
   get_filename_component(tinycoro_test_filename ${tinycoro_test_source} NAME)
   string(REPLACE ".cpp" "" tinycoro_test_name ${tinycoro_test_filename})
   add_executable(${tinycoro_test_name} EXCLUDE_FROM_ALL ${tinycoro_test_source})
-  add_dependencies(build-tests ${tinycoro_test_name})
+  add_dependencies(build-tests ${tinycoro_test_name}) #为总控目标添加依赖列表
   add_dependencies(check-tests ${tinycoro_test_name})
 
   gtest_discover_tests(${tinycoro_test_name}
@@ -38,6 +38,7 @@ foreach (tinycoro_test_source ${TINYCORO_TEST_SOURCES})
     COMMAND ${tinycoro_test_name}
   )
 
+  #便携指令设置
   string(REPLACE "_test" "" tinycoro_test_command ${tinycoro_test_name})
   add_custom_target(build-${tinycoro_test_command}
     COMMAND echo "build ${tinycoro_test_command} test..."

@@ -98,6 +98,10 @@ auto engine::exec_task(coroutine_handle<> handle) -> void
 auto engine::handle_cqe_entry(urcptr cqe) noexcept -> void
 {
     auto data = reinterpret_cast<io::detail::io_info*>(io_uring_cqe_get_data(cqe));
+    if (data == nullptr)
+    {
+        return;
+    }
     data->cb(data, cqe->res);
 }
 
