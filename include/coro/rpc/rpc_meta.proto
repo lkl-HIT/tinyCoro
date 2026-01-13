@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package coro.rpc;
+
+// 统一的 RPC 消息包
+message RpcPacket {
+  // 消息类型
+  enum Type {
+    REQUEST = 0;
+    RESPONSE = 1;
+  }
+  Type type = 1;
+
+  // 请求 ID，用于异步匹配 (Sequence ID)
+  uint32 id = 2;
+
+  // 调用的方法名 (仅 Request 有效)
+  string method = 3;
+
+  // 错误码 (仅 Response 有效, 0 表示成功)
+  int32 error_code = 4;
+
+  // 序列化后的参数或返回值 (二进制载荷)
+  // 如果是 Request，这里是参数 Tuple 的序列化数据
+  // 如果是 Response，这里是返回值的序列化数据
+  bytes payload = 5;
+}

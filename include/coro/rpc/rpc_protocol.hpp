@@ -3,6 +3,7 @@
 #include "coro/io/net/tcp/tcp.hpp"
 #include "coro/log.hpp"
 #include "coro/task.hpp"
+#include "rpc_meta.pb.h" // CMake 会确保这个文件在 include path 中
 
 // C
 #include <cstdint>
@@ -12,7 +13,6 @@
 #include <concepts>
 #include <expected>
 #include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -24,81 +24,6 @@ namespace coro::rpc
 {
 
 static constexpr size_t FIXED_LEN{4};
-
-inline auto read_u32(std::span<char> bytes) -> uint32_t
-{
-    uint32_t value = 0;
-    value |= static_cast<uint32_t>(static_cast<unsigned char>(bytes[0])) << 24;
-    value |= static_cast<uint32_t>(static_cast<unsigned char>(bytes[1])) << 16;
-    value |= static_cast<uint32_t>(static_cast<unsigned char>(bytes[2])) << 8;
-    value |= static_cast<uint32_t>(static_cast<unsigned char>(bytes[3]));
-    return value;
-}
-
-inline void write_u32(uint32_t value, std::span<uint8_t> bytes)
-{
-    bytes[0] = static_cast<uint8_t>((value >> 24) & 0xFF);
-    bytes[1] = static_cast<uint8_t>((value >> 16) & 0xFF);
-    bytes[2] = static_cast<uint8_t>((value >> 8) & 0xFF);
-    bytes[3] = static_cast<uint8_t>(value & 0xFF);
-}
-
-template <typename T>
-    requires requires(std::string_view buf) {
-        {
-            T::deserialize(buf)
-        } -> std::convertible_to<T>;
-    }
-static auto deserialize(std::string_view data) -> T
-{
-    return T::deserialize({data.data(), data.size()});
-}
-
-template <typename T>
-    requires std::is_fundamental_v<T>
-static auto deserialize(std::string_view data) -> T
-{
-    std::istringstream iss({data.begin(), data.size()});
-
-    T t;
-    iss >> t;
-    return t;
-}
-
-template <typename T>
-    requires requires(T t) {
-        {
-            t.serialize()
-        } -> std::convertible_to<std::string_view>;
-    }
-static auto serialize(T t) -> std::string
-{
-    return t.serialize();
-}
-
-template <typename T>
-    requires std::is_fundamental_v<T>
-static auto serialize(T t) -> std::string
-{
-    std::ostringstream oss;
-    oss << t;
-    return oss.str();
-}
-
-struct RpcMessage
-{
-    std::string payload; // Use string instead of string_view to own data
-
-    void write_to(std::string& buf) const
-    {
-        std::array<unsigned char, 4> bytes{};
-        uint32_t                     length = payload.size();
-
-        write_u32(length, bytes);
-        buf.append(std::string_view{reinterpret_cast<char*>(bytes.data()), bytes.size()});
-        buf.append(payload);
-    }
-};
 
 class RpcError
 {
@@ -113,6 +38,8 @@ public:
         ReadFrameFailed,
         WriteFrameFailed,
         UnregisteredMethod,
+        PackError,
+        RemoteError,
     };
 
 public:
@@ -141,6 +68,10 @@ public:
             return "Write frame failed";
         case UnregisteredMethod:
             return "Unregistered method";
+        case PackError:
+            return "Serialization error";
+        case RemoteError:
+            return "Remote execution error";
         default:
             return "Unknown error";
         }
@@ -152,36 +83,62 @@ private:
 
 [[nodiscard]] static inline auto make_rpc_error(int err) -> RpcError
 {
-    assert(err >= 9000);
     return RpcError{err};
 }
 
 template <typename T>
 using RpcResult = std::expected<T, RpcError>;
 
+// Protobuf Codec
 template <typename MessageType>
 class RpcCodec
 {
 public:
-    auto encode(MessageType& message) -> std::string
+    auto encode(const MessageType& message) -> std::string
     {
         std::string buf;
-        message.write_to(buf);
+        
+        // 1. Protobuf Serialize
+        std::string payload;
+        if (!message.SerializeToString(&payload)) {
+            log::error("Protobuf serialize failed");
+            return "";
+        }
+
+        // 2. Length Prefix (Network Byte Order)
+        uint32_t length = static_cast<uint32_t>(payload.size());
+        uint32_t net_len = htonl(length);
+        
+        buf.append(reinterpret_cast<const char*>(&net_len), 4);
+        buf.append(payload);
+        
         return buf;
     }
+    
     auto decode(std::span<char> buf) -> RpcResult<MessageType>
     {
         if (buf.size() < FIXED_LEN)
         {
             return std::unexpected{make_rpc_error(RpcError::InsufficientData)};
         }
-        auto length = read_u32(buf);
+        
+        // 读取长度
+        uint32_t net_len = 0;
+        std::memcpy(&net_len, buf.data(), 4);
+        uint32_t length = ntohl(net_len);
+
         if (buf.size() - FIXED_LEN < length)
         {
             return std::unexpected{make_rpc_error(RpcError::InsufficientData)};
         }
 
-        return MessageType{std::string{buf.begin() + FIXED_LEN, buf.begin() + FIXED_LEN + length}};
+        // Protobuf Parse
+        MessageType msg;
+        if (!msg.ParseFromArray(buf.data() + FIXED_LEN, length)) {
+             return std::unexpected{make_rpc_error(RpcError::ReadFrameFailed)};
+        }
+
+        return msg;
     }
 };
 
@@ -201,11 +158,6 @@ public:
             auto remaining = buf.subspan(nbytes);
             if (remaining.empty())
             {
-                 // Buffer full but not enough for a frame? 
-                 // Simple implementation assumes buf is large enough for at least one frame
-                 // or that codec handles partials. 
-                 // But here we rely on codec returning InsufficientData until we have enough.
-                 // If buffer is full, we can't read more.
                  log::error("Buffer full in read_frame");
                  co_return std::unexpected{make_rpc_error(RpcError::ReadFailed)};
             }
@@ -221,7 +173,7 @@ public:
                 co_return std::unexpected{make_rpc_error(RpcError::ReadEOF)};
             }
             nbytes += ret;
-            // Decode
+            
             auto readed        = buf.subspan(0, nbytes);
             auto decode_result = codec_.decode(readed);
             if (!decode_result)
@@ -242,10 +194,12 @@ public:
     }
 
     template <typename FrameType>
-        requires requires(FrameType msg, std::string& buf) { msg.write_to(buf); }
-    auto write_frame(FrameType& message) -> task<RpcResult<bool>>
+    auto write_frame(const FrameType& message) -> task<RpcResult<bool>>
     {
         auto encoded = codec_.encode(message);
+        if (encoded.empty()) {
+            co_return std::unexpected{make_rpc_error(RpcError::PackError)};
+        }
 
         int ret = co_await stream_.write(encoded.data(), encoded.size());
         if (ret <= 0)
@@ -257,10 +211,10 @@ public:
     }
 
 private:
-    Codec                    codec_;
+    Codec                        codec_;
     io::net::tcp::tcp_connector& stream_;
 };
 
-using RpcFramed = Framed<RpcCodec<RpcMessage>>;
+using RpcFramed = Framed<RpcCodec<RpcPacket>>;
 
 } // namespace coro::rpc

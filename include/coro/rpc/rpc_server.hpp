@@ -5,9 +5,9 @@
 #include "coro/rpc/function_traits.hpp"
 #include "coro/rpc/rpc_protocol.hpp"
 #include "coro/scheduler.hpp"
+#include "coro/rpc/simple_pack.hpp"
 
 #include <functional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -28,40 +28,44 @@ public:
     void register_handler(std::string_view method, Func fn)
     {
         map_invokers_[{method.data(), method.size()}] =
-            [fn](std::string_view serialized_parameters, std::string& result)
+            [fn](std::string_view serialized_parameters, RpcPacket& resp_packet)
         {
-            // Get function args type
-            using args_tuple_type = typename function_traits<Func>::args_tuple_type;
-            args_tuple_type args;
+            try {
+                // Get function args type
+                using args_tuple_type = typename function_traits<Func>::args_tuple_type;
+                args_tuple_type args;
 
-            std::istringstream iss({serialized_parameters.data(), serialized_parameters.size()});
-            std::apply([&iss](auto&... arg) { ((iss >> arg), ...); }, args);
+                // Deserialize parameters directly into the tuple
+                simple_pack::unpack(serialized_parameters, args);
 
-            auto res = std::apply(fn, args);
-            result   = serialize(res);
+                auto res = std::apply(fn, args);
+                
+                // Serialize result
+                auto vec = simple_pack::pack(res);
+                resp_packet.set_payload(vec.data(), vec.size());
+                resp_packet.set_error_code(0);
+            } catch (const std::exception& e) {
+                log::error("RPC Handler Error: {}", e.what());
+                resp_packet.set_error_code(500); // Internal Error
+            }
         };
     }
 
-    auto invoke(std::string_view payload) -> RpcResult<std::string>
+    void invoke(const RpcPacket& req, RpcPacket& resp)
     {
-        std::istringstream iss{{payload.data(), payload.size()}};
-        std::string        method;
-        iss >> method;
-        log::debug("invoke method={}", method);
-        auto it = map_invokers_.find({method.data(), method.size()});
+        resp.set_type(RpcPacket::RESPONSE);
+        resp.set_id(req.id()); // Echo back the request ID
+        
+        auto it = map_invokers_.find(req.method());
         if (it == map_invokers_.end())
         {
-            return std::unexpected{make_rpc_error(RpcError::UnregisteredMethod)};
+            resp.set_error_code(RpcError::UnregisteredMethod);
+            return;
         }
-        else
-        {
-            std::string parameters;
-            std::string result;
-            // FIXME: This getline might be fragile if parameters have newlines, but keeping Zedio logic
-            std::getline(iss, parameters);
-            it->second(parameters, result);
-            return result;
-        }
+
+        // Invoke handler
+        // Payload is binary data (from simple_pack)
+        it->second(req.payload(), resp);
     }
 
     task<> run()
@@ -74,8 +78,6 @@ public:
             if (client_fd > 0)
             {
                 log::info("Accept a connection fd={}", client_fd);
-                // Important: handle_rpc must capture 'this' safely. 
-                // Assuming RpcServer lives as long as the server runs.
                 submit_to_scheduler(handle_rpc(client_fd));
             }
             else
@@ -94,25 +96,20 @@ private:
 
         while (true)
         {
-            std::array<char, 1024> buf{};
+            std::array<char, 4096> buf{}; 
 
-            auto req = co_await rpc_framed.read_frame<RpcMessage>(buf);
-            if (!req)
+            auto req_res = co_await rpc_framed.read_frame<RpcPacket>(buf);
+            if (!req_res)
             {
-                log::info("client closed or error: {}", req.error().message());
                 break;
             }
 
-            auto payload    = req.value().payload;
-            auto has_result = this->invoke(payload);
-            if (!has_result)
-            {
-                log::error("{}: {}", has_result.error().message(), payload);
-                break;
-            }
-            RpcMessage resp{has_result.value()};
+            RpcPacket req = std::move(req_res.value());
+            RpcPacket resp;
+            
+            this->invoke(req, resp);
 
-            auto res = co_await rpc_framed.write_frame<RpcMessage>(resp);
+            auto res = co_await rpc_framed.write_frame(resp);
             if (!res)
             {
                 log::error("{}", res.error().message());
@@ -125,7 +122,7 @@ private:
 private:
     io::net::tcp::tcp_server server_;
     int                      port_;
-    std::unordered_map<std::string, std::function<void(std::string_view name, std::string& result)>>
+    std::unordered_map<std::string, std::function<void(std::string_view, RpcPacket&)>>
         map_invokers_;
 };
 

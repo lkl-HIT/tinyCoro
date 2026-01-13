@@ -30,6 +30,9 @@ include(GenerateExportHeader)
 include(CMakeDependentOption)
 include(cmake/env.cmake)
 
+# Find Protobuf
+find_package(Protobuf REQUIRED)
+
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY
 ${CMAKE_BINARY_DIR}/${CMAKE_INSTALL_LIBDIR})
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY
@@ -114,7 +117,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE "$<$<CONFIG:DEBUG>:DEBUG>")
 target_compile_definitions(${PROJECT_NAME} PRIVATE "$<$<CONFIG:RELEASE>:RELEASE>")
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)
 target_include_directories(${PROJECT_NAME} PUBLIC ${SRC_INCLUDE_DIR} ${THIRD_PARTY_INCLUDE_DIR})
-target_link_libraries(${PROJECT_NAME} PRIVATE ${URING_PATH} pthread)
+target_link_libraries(${PROJECT_NAME} PRIVATE ${URING_PATH} pthread protobuf::libprotobuf)
 generate_export_header(${PROJECT_NAME} BASE_NAME CORO EXPORT_FILE_NAME include/coro/export.hpp)
 
 if(ENABLE_UNIT_TESTS)

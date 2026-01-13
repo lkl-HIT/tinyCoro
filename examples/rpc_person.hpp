@@ -1,6 +1,5 @@
 #pragma once
 
-#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -9,19 +8,17 @@ public:
     std::string name;
     int         age;
 
-    [[nodiscard]]
-    auto serialize() const -> std::string {
-        std::ostringstream oss;
-        oss << name << " " << age;
-        return oss.str();
+    // 适配 simple_pack 的序列化接口
+    template <typename Serializer>
+    void serialize(Serializer& s) const {
+        s.serialize(name);
+        s.serialize(age);
     }
-
-    [[nodiscard]]
-    static auto deserialize(std::string_view data) -> Person {
-        std::istringstream iss({data.begin(), data.size()});
-        std::string        name;
-        int                age{};
-        iss >> name >> age;
-        return {name, age};
+    
+    // 适配 simple_pack 的反序列化接口
+    template <typename Deserializer>
+    void deserialize(Deserializer& d) {
+        d.deserialize(name);
+        d.deserialize(age);
     }
 };
