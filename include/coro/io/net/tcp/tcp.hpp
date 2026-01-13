@@ -74,6 +74,9 @@ public:
         return tcp_close_awaiter(m_original_fd);
     }
 
+    //
+    int sockfd() const noexcept { return m_sockfd; }
+
 private:
     int       m_sockfd;      // Can be converted to fix fd
     const int m_original_fd; // original sock fd
@@ -107,7 +110,7 @@ public:
 
     tcp_connect_awaiter connect() noexcept;
 
-    int sockfd() const noexcept { return m_clientfd; }
+    
 
 private:
     int         m_clientfd;

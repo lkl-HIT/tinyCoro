@@ -318,6 +318,7 @@ private:
     coroutine_handle_type m_handle;
 };
 
+//代理协程包装器，相当于多封装了一个when_all_task
 template<
     concepts::awaitable awaitable,
     typename return_type = typename concepts::awaitable_traits<awaitable&&>::awaiter_return_type>
@@ -336,6 +337,10 @@ template<
 
 }; // namespace detail
 
+//预知有几个任务要跑，只是不知道类型而已
+//先看是什么类型， 把所有任务转换为when_all_task, 打包为tuple，用tuple创建并返回when_all_ready_awaitable
+//when_all是普通函数，make_when_all_task是协程
+//when_all_ready_awaitable这个awaiter拿取了一个封装好协程的tuple
 template<concepts::awaitable... awaitables_type>
 [[CORO_TEST_USED(lab5a)]] [[CORO_AWAIT_HINT]] static auto when_all(awaitables_type... awaitables) noexcept
     -> decltype(auto)

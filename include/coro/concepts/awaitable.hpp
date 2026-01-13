@@ -27,6 +27,7 @@ concept member_co_await_awaitable = requires(type t)
     { t.operator co_await() } -> awaiter;
 };
 
+//能通过外部全局co_await返回awaiter的对象
 template <typename type>
 concept global_co_await_awaitable = requires(type t)
 {
