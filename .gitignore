@@ -34,6 +34,7 @@
 .idea
 logs
 build
+build_rpc
 build_debug
 build_release
 Testing
