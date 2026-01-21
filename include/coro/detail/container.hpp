@@ -36,7 +36,7 @@ public:
     // 判断 T 是否为引用类型，constexpr天然是常量，代表编译器构建出来，程序运行时直接使用结果，不需要消耗 CPU 周期。const是常量，constexpr是常量表达式。constexpr修饰函数不一定编译器出现结果
     static constexpr bool return_type_is_reference = std::is_reference_v<T>;
 
-    // 实际存储类型：
+    // 实际存储类型：相当于是编译期间的三元运算符
     // 如果 T 是引用，存储其指针 (T*)
     // 如果 T 是对象，存储去除了 const 的类型
     using stored_type =

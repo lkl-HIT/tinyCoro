@@ -12,7 +12,7 @@
 namespace coro::rpc::simple_pack
 {
 
-// ------ Concepts ------
+// ------ Concepts (类型约束) ------
 
 template <typename T>
 concept Arithmetic = std::is_arithmetic_v<T>;
@@ -32,13 +32,14 @@ concept Container = requires(T t) {
 
 using Buffer = std::vector<char>;
 
-// ------ Serializer ------
+// ------ Serializer (序列化器) ------
 
 class Serializer
 {
 public:
     Serializer(Buffer& buf) : buf_(buf) {}
 
+    // 基础类型直接拷贝内存 (假设小端序一致)
     template <Arithmetic T>
     void serialize(const T& val)
     {
@@ -46,6 +47,7 @@ public:
         buf_.insert(buf_.end(), ptr, ptr + sizeof(T));
     }
 
+    // 字符串: [长度(4字节)][内容]
     void serialize(std::string_view sv)
     {
         uint32_t len = static_cast<uint32_t>(sv.size());
@@ -56,6 +58,7 @@ public:
     void serialize(const std::string& s) { serialize(std::string_view(s)); }
     void serialize(const char* s) { serialize(std::string_view(s)); }
 
+    // 容器: [元素个数(4字节)][元素1][元素2]...
     template <Container T>
     void serialize(const T& c)
     {
@@ -67,6 +70,7 @@ public:
         }
     }
 
+    // Pair: [first][second]
     template <typename T1, typename T2>
     void serialize(const std::pair<T1, T2>& p)
     {
@@ -74,12 +78,14 @@ public:
         serialize(p.second);
     }
 
+    // Tuple: [elem1][elem2]...
     template <typename... Args>
     void serialize(const std::tuple<Args...>& t)
     {
         std::apply([this](const auto&... args) { ((this->serialize(args)), ...); }, t);
     }
     
+    // 自定义类型: 调用其 .serialize() 方法
     template <typename T>
     requires requires(T t, Serializer& s) { t.serialize(s); }
     void serialize(const T& t)
@@ -91,7 +97,7 @@ private:
     Buffer& buf_;
 };
 
-// ------ Deserializer ------
+// ------ Deserializer (反序列化器) ------
 
 class Deserializer
 {
